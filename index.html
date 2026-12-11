@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nadasaurus Attendance · Portal Absensi</title>
+<meta name="description" content="Live demo portal absensi staff multi-cabang: selfie, GPS, shift, dan dashboard admin. Dibangun dengan Supabase + Cloudflare Pages.">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#14181b;--sub:#667075;--ln:#e2e6e3;--pri:#16a34a;--pri-ink:#fff;--amb:#fff7e0;--amb-ln:#f3d98a;--bad:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1210;--card:#171c19;--ink:#eef2ef;--sub:#97a29b;--ln:#262d29;--pri:#34d399;--pri-ink:#06281a;--amb:#2a2410;--amb-ln:#5c4d16}}
+*{box-sizing:border-box;margin:0}
+body{font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:720px;margin:0 auto;padding:20px}
+header{display:flex;align-items:center;gap:12px;padding:8px 0 20px}
+.logo{width:44px;height:44px;border-radius:12px;background:var(--pri);color:var(--pri-ink);display:grid;place-items:center;font-size:24px}
+header b{display:block;line-height:1.2}header small{color:var(--sub)}
+h1{font-size:clamp(26px,5vw,34px);line-height:1.15;letter-spacing:-.02em;margin:8px 0 6px}
+.lead{color:var(--sub);max-width:56ch}
+.demo{margin:20px 0;padding:16px;border:1px solid var(--amb-ln);background:var(--amb);border-radius:16px}
+.demo p{font-size:13px;color:var(--sub);margin-bottom:12px}
+.btns{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+@media(max-width:520px){.btns{grid-template-columns:1fr}}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:14px;padding:14px 16px;cursor:pointer;text-align:center;text-decoration:none;display:block;min-height:48px}
+.primary{background:var(--pri);color:var(--pri-ink)}
+.ghost{background:var(--card);color:var(--ink);border:1px solid var(--ln)}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h2{font-size:14px;color:var(--sub);margin:28px 0 8px}
+.list{background:var(--card);border:1px solid var(--ln);border-radius:16px;overflow:hidden}
+.item{display:flex;gap:14px;padding:14px 16px;color:inherit;text-decoration:none}
+.item+.item{border-top:1px solid var(--ln)}
+.item:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.item span{font-size:22px}.item small{display:block;color:var(--sub)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--ln);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--sub)}
+#msg{margin-top:10px;font-size:13px;color:var(--bad);min-height:1.2em}
+footer{text-align:center;color:var(--sub);font-size:13px;margin:32px 0 8px}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">🦖</div>
+    <div><b id="app">Nadasaurus Attendance</b><small id="co">Nadasaurus Retail</small></div>
+  </header>
+
+  <h1>Absensi staff multi-cabang</h1>
+  <p class="lead">Catat Open/Close dengan selfie dan lokasi GPS, deteksi keterlambatan per shift, dan pantau semua cabang dari dashboard admin.</p>
+
+  <section class="demo" id="demo" hidden aria-label="Mode demo">
+    <p><b>Live demo.</b> Data fiktif. Coba absen selfie, simulasi lokasi, filter laporan, dan ekspor CSV. PIN admin dan data bawaan dilindungi. Gunakan foto dummy, bukan wajah Anda.</p>
+    <div class="btns">
+      <button class="primary" data-role="staff">Masuk sebagai Staff Demo</button>
+      <button class="ghost" data-role="admin">Masuk sebagai Admin Demo</button>
+    </div>
+    <div id="msg" role="alert"></div>
+  </section>
+
+  <h2>Masuk manual</h2>
+  <nav class="list">
+    <a class="item" href="staff/"><span>📸</span><div><b>Absensi Staff</b><small>Login staff, ambil selfie, catat Open / Close.</small></div></a>
+    <a class="item" href="admin/admin.html"><span>📊</span><div><b>Dashboard Admin</b><small>Laporan, kelola cabang &amp; staff, pengaturan shift dan radius.</small></div></a>
+  </nav>
+
+  <h2>Cabang</h2>
+  <div class="chips" id="branches" aria-live="polite"><span class="chip">Memuat…</span></div>
+
+  <footer>Dibangun dengan Supabase + Cloudflare Pages · <a href="https://github.com/" rel="noopener">Kode di GitHub</a></footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/api.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $('msg');
+
+  // Muat cabang + pengaturan publik; tampilkan blok demo hanya jika demo_mode aktif di server
+  NadaAPI.getPublicConfig().then(function (c) {
+    $('app').textContent = c.settings.app_name;
+    $('co').textContent = c.settings.company_name;
+    document.title = c.settings.app_name + ' · Portal Absensi';
+    $('demo').hidden = !(c.settings.demo_mode && NadaAPI.isDemoUI);
+    $('branches').innerHTML = '';
+    c.branches.forEach(function (b) {
+      var s = document.createElement('span'); s.className = 'chip'; s.textContent = b.name;
+      $('branches').appendChild(s);
+    });
+  }).catch(function () {
+    $('branches').innerHTML = '<span class="chip">Gagal memuat. Periksa konfigurasi Supabase.</span>';
+  });
+
+  document.querySelectorAll('[data-role]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var role = btn.dataset.role, label = btn.textContent;
+      document.querySelectorAll('[data-role]').forEach(function (b) { b.disabled = true; });
+      btn.textContent = 'Masuk…'; msg.textContent = '';
+      try {
+        await NadaAPI.demoLogin(role);
+        location.href = role === 'admin' ? 'admin/admin.html' : 'staff/';
+      } catch (e) {
+        msg.textContent = e.message;
+        btn.textContent = label;
+        document.querySelectorAll('[data-role]').forEach(function (b) { b.disabled = false; });
+      }
+    });
+  });
+
+  // Sesi sudah ada -> pintasan langsung
+  if (NadaAPI.isLoggedIn('staff')) { msg.style.color = 'var(--sub)'; msg.textContent = 'Anda masih login sebagai staff.'; }
+})();
+</script>
+<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
+</body>
+</html>

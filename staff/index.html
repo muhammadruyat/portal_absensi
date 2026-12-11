@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Absensi Staff · Nadasaurus Attendance</title>
+<link rel="manifest" href="../manifest.webmanifest"><meta name="theme-color" content="#16a34a">
+<link rel="stylesheet" href="../css/app.css">
+<style>.cam{position:relative;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}.cam video,.cam canvas,.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cam canvas{display:none}.cam .ph{position:absolute;inset:0;display:grid;place-items:center;color:#aaa;text-align:center;padding:10px}.mono{font-variant-numeric:tabular-nums}</style></head>
+<body>
+<div class="demo-bar" id="demoBar" hidden>Mode demo · data fiktif · gunakan foto dummy</div>
+<div class="wrap">
+ <header class="top"><b>📸 Absensi Staff</b><a class="btn sm" href="../index.html">Portal</a></header>
+ <section class="card"><div class="row" style="align-items:center"><div><b id="whoN">—</b><br><small id="whoC">Belum login</small></div><div style="text-align:right"><div class="mono" id="jam" style="font-size:22px;font-weight:800">--:--:--</div><small id="tgl"></small></div></div>
+  <div class="row" style="margin-top:10px"><button class="sm" id="chgBtn">Ganti password</button><button class="sm" id="outBtn">Keluar</button></div></section>
+ <section class="card"><h2>1. Jenis absen</h2><div class="seg" id="seg"><button class="on" data-v="Open">OPEN · mulai kerja</button><button data-v="Close">CLOSE · selesai kerja</button></div></section>
+ <section class="card"><h2>2. Foto selfie</h2><div class="cam"><video id="vid" autoplay playsinline muted></video><canvas id="cv"></canvas><div class="ph" id="ph">Membuka kamera…</div></div>
+  <div class="row" style="margin-top:10px"><button id="shot">Ambil foto</button><button id="retake" hidden>Ulangi</button><button id="flip" class="sm">Balik kamera</button><button id="pick" class="sm">Pilih file</button></div><input type="file" id="file" accept="image/*" capture="user" hidden></section>
+ <section class="card"><h2>3. Lokasi</h2><div id="gps" class="mono">Mencari GPS…</div><div class="row" style="margin-top:10px"><button id="sim" class="sm">Gunakan Lokasi Cabang Terdekat</button></div><small>Untuk laptop/PC tanpa GPS: simulasi titik di dalam radius cabang.</small></section>
+ <button class="pri full" id="send" disabled style="min-height:54px;font-size:17px">CATAT ABSENSI</button>
+ <h2 style="margin-top:20px">Riwayat 7 hari</h2><div class="card tw"><table><thead><tr><th>Tanggal</th><th>Jam</th><th>Status</th><th>Ket.</th></tr></thead><tbody id="hist"><tr><td colspan="4">—</td></tr></tbody></table></div>
+</div>
+<div class="dlg" id="loginD"><form class="box" id="loginF"><h2>Masuk Staff</h2><label for="lu">Username</label><input id="lu" autocomplete="username" autocapitalize="none"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password"><div class="err" id="lerr" role="alert"></div><button class="pri full" type="submit">MASUK</button><button class="full" type="button" id="demoBtn" style="margin-top:8px" hidden>Masuk sebagai Staff Demo</button></form></div>
+<div class="dlg" id="chgD"><form class="box" id="chgF"><h2>Ganti Password</h2><p class="sub" id="chgP"></p><label for="po">Password lama</label><input id="po" type="password" autocomplete="current-password"><label for="pn">Password baru (min. 8)</label><input id="pn" type="password" autocomplete="new-password"><div class="err" id="cerr" role="alert"></div><button class="pri full" type="submit">SIMPAN</button><button class="full" type="button" id="cno" style="margin-top:8px">Batal</button></form></div>
+<div class="dlg" id="doneD"><div class="box"><h2 id="doneT">Absensi tercatat ✅</h2><p id="doneP" class="sub"></p><button class="pri full" id="doneOk" style="margin-top:12px">Selesai</button></div></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../js/supabase-config.js"></script><script src="../js/api.js"></script>
+<script>
+const $=id=>document.getElementById(id),A=NadaAPI,p2=n=>String(n).padStart(2,'0');
+let cfg,data,status='Open',pos=null,blob=null,stream=null,facing='user',watch=null,alamat='';
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3500)};
+const dlg=(id,on)=>$(id).classList.toggle('on',on);
+setInterval(()=>{const d=new Date();$('jam').textContent=`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;$('tgl').textContent=d.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'short',year:'numeric'})},1000);
+function validate(){const b=$('send');b.disabled=!(blob&&pos&&data);b.textContent=!blob?'Ambil foto dulu':!pos?'Menunggu lokasi…':`CATAT ${status.toUpperCase()}`}
+/* ---- login ---- */
+$('loginF').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await A.staffLogin($('lu').value,$('lp').value);dlg('loginD',false);boot()}catch(x){$('lerr').textContent=x.message}};
+$('demoBtn').onclick=async()=>{try{await A.demoLogin('staff');dlg('loginD',false);boot()}catch(x){$('lerr').textContent=x.message}};
+$('outBtn').onclick=async()=>{await A.logout('staff');location.href='../index.html'};
+addEventListener('nada:session-expired',()=>{data=null;validate();dlg('loginD',true)});
+/* ---- password ---- */
+$('chgBtn').onclick=()=>dlg('chgD',true);$('cno').onclick=()=>dlg('chgD',false);
+$('chgF').onsubmit=async e=>{e.preventDefault();$('cerr').textContent='';try{await A.changeStaffPassword($('po').value,$('pn').value);dlg('chgD',false);toast('Password diperbarui');boot()}catch(x){$('cerr').textContent=x.message}};
+/* ---- boot ---- */
+async function boot(){
+ try{[cfg,data]=await Promise.all([A.getPublicConfig(),A.staffMe()])}catch(x){if(x.status!==401)toast(x.message);return}
+ $('demoBar').hidden=!cfg.settings.demo_mode;$('whoN').textContent=data.staff.name;$('whoC').textContent=data.branch.name;
+ if(data.staff.must_change_password){$('chgP').textContent='Ganti password bawaan sebelum absen.';dlg('chgD',true)}
+ renderHist();startCam();startGPS();validate();flush();
+}
+function renderHist(){const r=data.recent;$('hist').innerHTML=r.length?r.map(x=>`<tr><td>${x.tanggal}</td><td>${x.jam.slice(0,5)}</td><td>${x.status}</td><td>${x.keterangan?`<span class="badge ${x.is_late?'late':'ok'}">${x.keterangan}</span>`:'-'}</td></tr>`).join(''):'<tr><td colspan="4">Belum ada data</td></tr>'}
+/* ---- kamera ---- */
+async function startCam(){if(stream)stream.getTracks().forEach(t=>t.stop());
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280}},audio:false});$('vid').srcObject=stream;$('ph').hidden=true}
+ catch{$('ph').hidden=false;$('ph').textContent='Kamera tidak tersedia. Gunakan "Pilih file".'}}
+function fromSource(src,w,h){const c=$('cv'),k=Math.min(1,960/w);c.width=Math.round(w*k);c.height=Math.round(h*k);const g=c.getContext('2d');g.drawImage(src,0,0,c.width,c.height);
+ const t=new Date().toLocaleString('id-ID');g.fillStyle='#0009';g.fillRect(0,c.height-28,c.width,28);g.fillStyle='#fff';g.font='14px sans-serif';g.fillText(`${data.staff.name} · ${t}`,10,c.height-9);
+ c.toBlob(b=>{blob=b;c.style.display='block';$('vid').style.display='none';$('shot').hidden=true;$('retake').hidden=false;validate()},'image/jpeg',.78)}
+$('shot').onclick=()=>{const v=$('vid');if(v.videoWidth)fromSource(v,v.videoWidth,v.videoHeight);else toast('Kamera belum siap')};
+$('retake').onclick=()=>{blob=null;$('cv').style.display='none';$('vid').style.display='block';$('shot').hidden=false;$('retake').hidden=true;validate()};
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';startCam()};
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const bm=await createImageBitmap(f);fromSource(bm,bm.width,bm.height);e.target.value=''};
+/* ---- GPS ---- */
+function setPos(p){pos=p;const b=data&&data.branch,d=b&&b.lat!=null?Math.round(A.util.haversine(p.lat,p.lng,b.lat,b.lng)):null;
+ $('gps').innerHTML=`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} · ±${Math.round(p.accuracy||0)} m${p.simulated?' <span class="badge">simulasi</span>':''}`+(d!=null?`<br><small>${d} m dari ${b.name} (batas ${b.radius_m} m)</small>`:'');
+ alamat='';geocode(p);validate()}
+async function geocode(p){try{const c=new AbortController();setTimeout(()=>c.abort(),4000);const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${p.lat}&lon=${p.lng}&accept-language=id`,{signal:c.signal});alamat=(await r.json()).display_name||''}catch{alamat=''}}
+function startGPS(){if(!navigator.geolocation){$('gps').textContent='GPS tidak tersedia.';return}
+ if(watch!=null)navigator.geolocation.clearWatch(watch);
+ watch=navigator.geolocation.watchPosition(g=>setPos({lat:g.coords.latitude,lng:g.coords.longitude,accuracy:g.coords.accuracy}),()=>{if(!pos)$('gps').textContent='GPS ditolak/tidak tersedia. Pakai tombol simulasi.'},{enableHighAccuracy:true,maximumAge:5000,timeout:15000})}
+$('sim').onclick=()=>{if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}
+ const ref=pos&&!pos.simulated?A.util.nearestBranch(pos,cfg.branches):cfg.branches.find(b=>b.id===data.branch.id);if(!ref)return toast('Cabang belum punya koordinat');
+ setPos(A.util.simulateLocationAt(ref))};
+/* ---- kirim ---- */
+$('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;status=b.dataset.v;[...$('seg').children].forEach(x=>x.classList.toggle('on',x===b));validate()};
+$('send').onclick=async()=>{const o={status,lat:pos.lat,lng:pos.lng,accuracy:pos.accuracy,alamat,foto:blob};$('send').disabled=true;$('send').textContent='Mengirim…';
+ try{const r=await A.submitAttendance(o);
+  $('doneP').innerHTML=`${status==='Open'?`${r.shift} · <b>${r.keterangan}</b><br>`:''}Pukul ${r.jam.slice(0,5)} · ${r.cabang}`+(r.distance_m!=null?`<br>${Math.round(r.distance_m)} m dari titik cabang`:'');
+  dlg('doneD',true);data=await A.staffMe();renderHist();$('retake').onclick();
+ }catch(x){if(x.network&&navigator.onLine===false||x.network){await A.queue.add({...o,clientTime:Date.now()});toast('Offline: absensi disimpan & dikirim saat online');$('retake').onclick()}else toast(x.message)}
+ validate()};
+$('doneOk').onclick=()=>dlg('doneD',false);
+async function flush(){const n=await A.queue.count().catch(()=>0);if(!n)return;const r=await A.queue.flush();if(r.sent.length)toast(`${r.sent.length} absensi tertunda terkirim`);if(r.rejected.length)toast(`${r.rejected.length} ditolak: ${r.rejected[0].error}`)}
+addEventListener('online',flush);
+/* ---- init ---- */
+A.getPublicConfig().then(c=>{if(c.settings.demo_mode)$('demoBtn').hidden=false}).catch(()=>{});
+if(A.isLoggedIn('staff'))boot();else dlg('loginD',true);
+</script></body></html>

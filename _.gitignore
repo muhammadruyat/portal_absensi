@@ -1,0 +1,16 @@
+# Kredensial & konfigurasi lokal
+js/supabase-config.js
+.env
+.env.*
+*.local
+
+# Dump database & data asli (jangan pernah di-commit)
+*.sql.bak
+kencamyi_*.sql
+uploads/
+
+# Sistem
+node_modules/
+.DS_Store
+Thumbs.db
+.wrangler/

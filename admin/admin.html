@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dashboard Admin · Nadasaurus Attendance</title><meta name="theme-color" content="#16a34a">
+<link rel="stylesheet" href="../css/app.css">
+<style>.tabs{display:flex;gap:8px;margin-bottom:14px;overflow-x:auto}.tabs button.on{background:var(--ink);color:var(--bg)}.chart{width:100%;height:160px}.chart rect.o{fill:var(--pri)}.chart rect.l{fill:var(--bad)}.chart text{fill:var(--sub);font-size:10px}.sec{display:none}.sec.on{display:block}</style></head>
+<body>
+<div class="demo-bar" id="demoBar" hidden>Mode demo · PIN & data bawaan dilindungi</div>
+<div class="wrap wide">
+ <header class="top"><b>📊 Dashboard Admin</b><a class="btn sm" href="../index.html">Portal</a><button class="sm" id="out">Keluar</button></header>
+ <div class="tabs" id="tabs"><button class="on" data-t="rep">Laporan</button><button data-t="org">Cabang &amp; Staff</button><button data-t="set">Pengaturan</button></div>
+
+ <section class="sec on" id="rep">
+  <div class="card"><div class="row"><div><label>Dari</label><input type="date" id="fFrom"></div><div><label>Sampai</label><input type="date" id="fTo"></div><div><label>Cabang</label><select id="fBr"><option value="">Semua</option></select></div><div><label>Staff</label><select id="fSt"><option value="">Semua</option></select></div></div>
+   <div class="row" style="margin-top:12px"><button class="pri" id="apply">Terapkan</button><button id="csv">Ekspor CSV</button><button id="xls">Ekspor Excel</button><button class="bad" id="delSel">Hapus terpilih</button></div></div>
+  <div class="stats" id="stats"></div>
+  <div class="card"><h2>Tren harian (Open · Terlambat)</h2><svg class="chart" id="chart" viewBox="0 0 600 160" preserveAspectRatio="none"></svg></div>
+  <div class="card tw"><h2>Per cabang</h2><table><thead><tr><th>Cabang</th><th>Total</th><th>Open</th><th>Close</th><th>Terlambat</th></tr></thead><tbody id="pb"></tbody></table></div>
+  <div class="card tw"><h2>Log absensi</h2><table><thead><tr><th><input type="checkbox" id="all" style="min-height:0;width:auto"></th><th>Tanggal</th><th>Jam</th><th>Cabang</th><th>Staff</th><th>Status</th><th>Shift</th><th>Ket.</th><th>Jarak</th><th>Foto</th></tr></thead><tbody id="logs"></tbody></table></div>
+ </section>
+
+ <section class="sec" id="org">
+  <div class="card tw"><h2>Cabang</h2><table><thead><tr><th>Nama</th><th>Lat</th><th>Lng</th><th>Radius</th><th>Aktif</th><th></th></tr></thead><tbody id="tb"></tbody></table><button class="pri sm" id="addB" style="margin-top:10px">+ Cabang</button></div>
+  <div class="card tw"><h2>Staff</h2><table><thead><tr><th>Nama</th><th>Username</th><th>Cabang</th><th>Aktif</th><th></th></tr></thead><tbody id="ts"></tbody></table><button class="pri sm" id="addS" style="margin-top:10px">+ Staff</button></div>
+ </section>
+
+ <section class="sec" id="set">
+  <div class="card"><h2>Jam kerja &amp; absensi</h2><div class="row"><div><label>Shift pagi tepat waktu hingga</label><input id="s1" type="time"></div><div><label>Shift pagi terlambat hingga</label><input id="s2" type="time"></div><div><label>Shift siang tepat waktu hingga</label><input id="s3" type="time"></div></div>
+   <div class="row"><div><label>Radius default (m)</label><input id="s4" type="number" min="10" max="5000"></div><div><label>Maks. foto (MB)</label><input id="s5" type="number" min="1" max="5"></div><div><label>Wajib dalam radius</label><select id="s6"><option value="0">Tidak</option><option value="1">Ya</option></select></div><div><label>Boleh absen ganda / hari</label><select id="s7"><option value="0">Tidak</option><option value="1">Ya</option></select></div></div>
+   <button class="pri" id="saveS" style="margin-top:12px">Simpan pengaturan</button></div>
+  <div class="card"><h2>Ganti PIN admin</h2><div class="row"><div><label>PIN lama</label><input id="p0" type="password" inputmode="numeric"></div><div><label>PIN baru</label><input id="p1" type="password" inputmode="numeric"></div><div><label>Ulangi</label><input id="p2" type="password" inputmode="numeric"></div></div><button id="savePin" style="margin-top:12px">Ganti PIN</button></div>
+  <div class="card"><h2>Bersihkan log per bulan</h2><div class="row"><input type="month" id="cm"><button class="bad" id="clean">Hapus log bulan ini</button></div></div>
+ </section>
+</div>
+
+<div class="dlg" id="loginD"><form class="box" id="loginF"><h2>PIN Admin</h2><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN"><div class="err" id="lerr" role="alert"></div><button class="pri full" type="submit">MASUK</button><button class="full" type="button" id="demoBtn" style="margin-top:8px" hidden>Masuk sebagai Admin Demo</button></form></div>
+<div class="dlg" id="formD"><form class="box" id="formF"><h2 id="formT"></h2><div id="formB"></div><div class="err" id="formE" role="alert"></div><button class="pri full" type="submit">Simpan</button><button class="full" type="button" id="formNo" style="margin-top:8px">Batal</button></form></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../js/supabase-config.js"></script><script src="../js/api.js"></script>
+<script>
+const $=id=>document.getElementById(id),A=NadaAPI,AD=A.admin,esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let rep=null,org=null;
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3500)};
+const dlg=(id,on)=>$(id).classList.toggle('on',on);
+const run=async(fn,ok)=>{try{const r=await fn();if(ok)toast(ok);return r}catch(e){toast(e.message)}};
+/* login */
+$('loginF').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await A.adminLogin($('pin').value);dlg('loginD',false);boot()}catch(x){$('lerr').textContent=x.message}};
+$('demoBtn').onclick=async()=>{try{await A.demoLogin('admin');dlg('loginD',false);boot()}catch(x){$('lerr').textContent=x.message}};
+$('out').onclick=async()=>{await A.logout('admin');location.href='../index.html'};
+addEventListener('nada:session-expired',()=>dlg('loginD',true));
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t))};
+/* generic form dialog: fields [{k,label,type,opts}] */
+function form(title,fields,v={}){return new Promise(res=>{$('formT').textContent=title;$('formE').textContent='';
+ $('formB').innerHTML=fields.map(f=>`<label>${f.label}</label>`+(f.type==='select'?`<select id="f_${f.k}">${f.opts.map(o=>`<option value="${o[0]}">${esc(o[1])}</option>`).join('')}</select>`:`<input id="f_${f.k}" type="${f.type||'text'}" step="any">`)).join('');
+ fields.forEach(f=>{const el=$('f_'+f.k);if(f.type==='select')el.value=String(v[f.k]??f.opts[0][0]);else el.value=v[f.k]??''});
+ $('formNo').onclick=()=>{dlg('formD',false);res(null)};
+ $('formF').onsubmit=e=>{e.preventDefault();const o={};fields.forEach(f=>o[f.k]=$('f_'+f.k).value);dlg('formD',false);res(o)};dlg('formD',true)})}
+/* laporan */
+const today=new Date(Date.now()+7*36e5).toISOString().slice(0,10),ago=d=>new Date(Date.now()+7*36e5-d*864e5).toISOString().slice(0,10);
+async function loadRep(){const f={from:$('fFrom').value,to:$('fTo').value,branchId:$('fBr').value,staffId:$('fSt').value};
+ rep=await run(()=>AD.getReport(f));if(!rep)return;const s=rep.stats;
+ $('stats').innerHTML=[['Total log',s.total],['Open',s.open],['Close',s.close],['Terlambat',s.late],['Tepat waktu',s.on_time],['Staff aktif',s.staff_count]].map(x=>`<div class="card"><small>${x[0]}</small><b>${x[1]}</b></div>`).join('');
+ const d=rep.daily,mx=Math.max(1,...d.map(x=>x.open)),w=600/d.length;
+ $('chart').innerHTML=d.map((x,i)=>{const h=x.open/mx*120,l=x.late/mx*120;return`<rect class="o" x="${i*w+w*.15}" y="${135-h}" width="${w*.7}" height="${h}"/><rect class="l" x="${i*w+w*.15}" y="${135-l}" width="${w*.7}" height="${l}"/><text x="${i*w+w/2}" y="152" text-anchor="middle">${x.tanggal.slice(5)}</text>`}).join('');
+ $('pb').innerHTML=rep.per_branch.map(b=>`<tr><td>${esc(b.cabang)}</td><td>${b.total}</td><td>${b.open}</td><td>${b.close}</td><td>${b.late}</td></tr>`).join('')||'<tr><td colspan="5">Tidak ada data</td></tr>';
+ $('logs').innerHTML=rep.logs.map(l=>`<tr><td><input type="checkbox" class="ck" value="${l.id}" style="min-height:0;width:auto"></td><td>${l.tanggal}</td><td>${l.jam.slice(0,8)}</td><td>${esc(l.cabang)}</td><td>${esc(l.staff_name)}</td><td>${l.status}</td><td>${l.shift||'-'}</td><td>${l.keterangan?`<span class="badge ${l.is_late?'late':'ok'}">${l.keterangan}</span>`:'-'}</td><td>${l.distance_m!=null?Math.round(l.distance_m)+' m':'-'}</td><td>${l.foto_path?`<a href="${A.photoUrl(l.foto_path)}" target="_blank" rel="noopener">Lihat</a>`:'-'}</td></tr>`).join('')||'<tr><td colspan="10">Tidak ada data</td></tr>'}
+$('apply').onclick=loadRep;$('all').onchange=e=>document.querySelectorAll('.ck').forEach(c=>c.checked=e.target.checked);
+$('fBr').onchange=()=>{const b=$('fBr').value;$('fSt').innerHTML='<option value="">Semua</option>'+org.staff.filter(s=>!b||s.branch_id==b).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')};
+const COLS=[['tanggal','Tanggal'],['jam','Jam'],['cabang','Cabang'],['staff_name','Staff'],['status','Status'],['shift','Shift'],['keterangan','Keterangan'],['distance_m','Jarak (m)'],['alamat','Alamat']].map(([key,label])=>({key,label}));
+const rows=()=>rep.logs.map(l=>({...l,distance_m:l.distance_m!=null?Math.round(l.distance_m):''}));
+$('csv').onclick=()=>rep&&A.util.downloadFile(`absensi_${rep.range.from}_${rep.range.to}.csv`,A.util.toCSV(rows(),COLS),'text/csv;charset=utf-8');
+$('xls').onclick=()=>rep&&A.util.downloadFile(`absensi_${rep.range.from}_${rep.range.to}.xls`,A.util.toExcelHTML(rows(),COLS,'Laporan Absensi'),'application/vnd.ms-excel');
+$('delSel').onclick=async()=>{const ids=[...document.querySelectorAll('.ck:checked')].map(c=>+c.value);if(!ids.length)return toast('Pilih log dulu');if(!confirm(`Hapus ${ids.length} log?`))return;
+ const r=await run(()=>AD.deleteLogs(ids));if(r){toast(`${r.deleted} dihapus`+(r.skipped?`, ${r.skipped} dilindungi (data demo)`:''));loadRep()}};
+/* cabang & staff */
+async function loadOrg(){org=await run(()=>AD.getStaff());if(!org)return;
+ $('tb').innerHTML=org.branches.map(b=>`<tr><td>${esc(b.name)}</td><td>${b.lat??'-'}</td><td>${b.lng??'-'}</td><td>${b.radius_m??'default'}</td><td>${b.is_active?'✓':'—'}</td><td><button class="sm" data-eb="${b.id}">Edit</button> <button class="sm bad" data-db="${b.id}">Hapus</button></td></tr>`).join('');
+ $('ts').innerHTML=org.staff.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.username)}</td><td>${esc(s.cabang)}</td><td>${s.is_active?'✓':'—'}</td><td><button class="sm" data-es="${s.id}">Edit</button> <button class="sm bad" data-ds="${s.id}">Hapus</button></td></tr>`).join('');
+ $('fBr').innerHTML='<option value="">Semua</option>'+org.branches.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');$('fBr').onchange()}
+const BF=[{k:'name',label:'Nama cabang'},{k:'lat',label:'Latitude',type:'number'},{k:'lng',label:'Longitude',type:'number'},{k:'radius_m',label:'Radius (m, kosong = default)',type:'number'},{k:'is_active',label:'Aktif',type:'select',opts:[['1','Ya'],['0','Tidak']]}];
+async function saveB(id,v){const o=await form(id?'Edit cabang':'Tambah cabang',BF,v);if(!o)return;
+ const n=x=>x===''?null:Number(x);if(await run(()=>AD.saveBranch({id,name:o.name,lat:n(o.lat),lng:n(o.lng),radius_m:n(o.radius_m),is_active:o.is_active==='1'}),'Cabang disimpan'))loadOrg()}
+$('addB').onclick=()=>saveB(null,{});
+async function saveS(id,v){const o=await form(id?'Edit staff':'Tambah staff',[{k:'name',label:'Nama'},{k:'username',label:'Username'},{k:'branch_id',label:'Cabang',type:'select',opts:org.branches.map(b=>[b.id,b.name])},{k:'password',label:id?'Password baru (kosong = tetap)':'Password awal (kosong = Nadasaurus123)',type:'password'},{k:'is_active',label:'Aktif',type:'select',opts:[['1','Ya'],['0','Tidak']]}],v);if(!o)return;
+ const r=await run(()=>AD.saveStaff({id,name:o.name,username:o.username,branch_id:+o.branch_id,password:o.password,is_active:o.is_active==='1'}),'Staff disimpan');if(r)loadOrg()}
+$('addS').onclick=()=>saveS(null,{});
+$('org').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.eb)saveB(+d.eb,org.branches.find(x=>x.id==d.eb)&&{...org.branches.find(x=>x.id==d.eb),is_active:org.branches.find(x=>x.id==d.eb).is_active?1:0});
+ if(d.es){const s=org.staff.find(x=>x.id==d.es);saveS(s.id,{...s,is_active:s.is_active?1:0})}
+ if(d.db&&confirm('Hapus cabang? Staff cabang ini ikut terhapus.')&&await run(()=>AD.deleteBranch(+d.db),'Cabang dihapus'))loadOrg();
+ if(d.ds&&confirm('Hapus staff? Riwayat absen tetap tersimpan.')&&await run(()=>AD.deleteStaff(+d.ds),'Staff dihapus'))loadOrg()};
+/* pengaturan */
+const SK={shift_pagi_tepat_hingga:'s1',shift_pagi_hingga:'s2',shift_siang_tepat_hingga:'s3',radius_default_m:'s4',max_photo_mb:'s5',enforce_radius:'s6',allow_multiple_per_day:'s7'};
+async function loadSet(){const s=await run(()=>AD.getSettings());if(s)for(const k in SK)$(SK[k]).value=s[k]??''}
+$('saveS').onclick=()=>{const o={};for(const k in SK)o[k]=$(SK[k]).value;run(()=>AD.saveSettings(o),'Pengaturan disimpan')};
+$('savePin').onclick=async()=>{if(await run(()=>AD.changePin($('p0').value,$('p1').value,$('p2').value),'PIN diganti, silakan login ulang'))setTimeout(()=>location.reload(),1200)};
+$('clean').onclick=async()=>{const m=$('cm').value;if(!m)return toast('Pilih bulan');if(!confirm(`Hapus semua log ${m}?`))return;const r=await run(()=>AD.cleanupMonth(m));if(r)toast(`${r.deleted} log dihapus`)};
+/* init */
+async function boot(){$('fFrom').value=ago(6);$('fTo').value=today;const c=await A.getPublicConfig().catch(()=>null);$('demoBar').hidden=!(c&&c.settings.demo_mode);await loadOrg();loadRep();loadSet()}
+A.getPublicConfig().then(c=>{if(c.settings.demo_mode)$('demoBtn').hidden=false}).catch(()=>{});
+if(A.isLoggedIn('admin'))boot();else dlg('loginD',true);
+</script></body></html>
